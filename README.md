@@ -122,3 +122,4 @@ login di `auth.css`. Gambar latar landing: `uploads/hero-latar.jpg` (timpa denga
 - `config/koneksi.php` berisi kredensial hosting asli dan folder `sessions/` berisi sesi. Jangan dibagikan atau
   di-commit ke repositori publik; sebaiknya ganti password database hosting.
 - `TODO.md` berisi catatan perbaikan sistem registrasi lama.
+Percobaan update 
