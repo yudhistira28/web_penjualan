@@ -22,9 +22,15 @@ if (isset($_SESSION['user_id']) && ($_SESSION['role'] ?? '') === 'admin') {
     }
 }
 
-// Customer yang masih login (< 24 jam) langsung kembali ke halaman terakhir yang dibuka
-if (isset($_SESSION['user_id']) && ($_SESSION['role'] ?? '') === 'customer' && !isset($_GET['intro'])) {
-    $tujuan = session_last_page() ?: (app_base_url() . 'customer/index.php');
+// Customer yang masih login (belum 30 hari tidak membuka toko) -> selalu ke Dashboard-nya sendiri.
+// Bila link dibuka langsung (ketik / bookmark / dibagikan) video intro diputar dulu di Dashboard;
+// bila datang dari klik di dalam toko, langsung ke Dashboard tanpa video.
+if (isset($_SESSION['user_id']) && ($_SESSION['role'] ?? '') === 'customer') {
+    $refHost  = strtolower((string) parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_HOST));
+    $hostIni  = strtolower(preg_replace('/:\\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')));
+    $dariLuar = ($refHost === '' || $refHost !== $hostIni);
+    $tujuan   = session_last_page() ?: (app_base_url() . 'customer/index.php');
+    if ($dariLuar && strpos($tujuan, '?') === false) { $tujuan .= '?intro=1'; }
     header("Location: " . $tujuan);
     exit();
 }
