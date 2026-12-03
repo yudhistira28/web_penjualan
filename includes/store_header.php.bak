@@ -1,0 +1,193 @@
+<?php
+/**
+ * includes/store_header.php
+ * Header toko: ticker, navigasi, pencarian overlay, keranjang, akun.
+ *
+ * Variabel dari halaman pemanggil (opsional):
+ *   $ROOT  prefix ke folder utama proyek  ('' di index.php, '../' di folder customer)
+ *   $CUST  prefix ke folder customer      ('customer/' di index.php, '' di folder customer)
+ */
+require_once __DIR__ . '/session.php';
+require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/kategori_helper.php';
+require_once __DIR__ . '/../customer/cart_helper.php';
+require_once __DIR__ . '/helpers.php';
+
+$ROOT = isset($ROOT) ? $ROOT : '';
+$CUST = isset($CUST) ? $CUST : '';
+
+$hd_uid    = (int) ($_SESSION['user_id'] ?? 0);
+$hd_login  = $hd_uid > 0;
+$hd_cart   = $hd_login ? cart_count($koneksi, $hd_uid) : 0;
+$hd_q      = isset($_GET['q']) ? trim($_GET['q']) : '';
+$hd_nama   = 'Akun';
+$hd_foto   = '';
+
+if ($hd_login) {
+    $st = mysqli_prepare($koneksi, "SELECT username, foto FROM users WHERE id = ? LIMIT 1");
+    mysqli_stmt_bind_param($st, "i", $hd_uid);
+    mysqli_stmt_execute($st);
+    $hd_row = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+    mysqli_stmt_close($st);
+
+    $hd_nama = $hd_row['username'] ?? 'Akun';
+    $hd_foto = (!empty($hd_row['foto']) && file_exists(__DIR__ . '/../uploads/profile/' . $hd_row['foto']))
+        ? $ROOT . 'uploads/profile/' . $hd_row['foto']
+        : 'https://ui-avatars.com/api/?name=' . urlencode($hd_nama) . '&background=e8281a&color=ffffff';
+}
+
+$hd_cart_url = $hd_login ? $CUST . 'cart.php' : $ROOT . 'auth/login.php';
+$hd_nama_toko = setting($koneksi, 'nama_toko');
+$hd_tel   = setting($koneksi, 'telepon');
+$hd_email = setting($koneksi, 'email');
+$hd_alamat = setting($koneksi, 'alamat');
+$hd_info  = trim((string) strtok(setting($koneksi, 'pengumuman'), "\r\n"));
+?>
+<div class="topbar">
+  <div class="container">
+    <div class="tb-info">
+      <?php if ($hd_tel !== ''): ?><span><i class="fa-solid fa-phone"></i><?= h($hd_tel) ?></span><?php endif; ?>
+      <?php if ($hd_email !== ''): ?><span><i class="fa-solid fa-envelope"></i><?= h($hd_email) ?></span><?php endif; ?>
+      <?php if ($hd_alamat !== ''): ?><span><i class="fa-solid fa-location-dot"></i><?= h($hd_alamat) ?></span><?php endif; ?>
+    </div>
+    <div class="tb-right">
+      <?php if ($hd_info !== ''): ?><span class="tb-badge"><i class="fa-solid fa-fire"></i> <?= h($hd_info) ?></span><?php endif; ?>
+      <div class="tb-soc">
+        <a href="<?= h(setting($koneksi, 'instagram')) ?>" target="_blank" rel="noopener" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
+        <a href="<?= h(setting($koneksi, 'facebook')) ?>" target="_blank" rel="noopener" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+        <a href="<?= h(setting($koneksi, 'tiktok')) ?>" target="_blank" rel="noopener" aria-label="TikTok"><i class="fa-brands fa-tiktok"></i></a>
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+/* ===== Header saat di-scroll: tetap putih, menempel di atas, menu aktif merah ===== */
+header.sh.is-fixed{position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:2000 !important;width:100% !important}
+header.sh.is-scrolled{box-shadow:0 6px 22px rgba(0,0,0,.12) !important}
+/* Di paling atas beranda: header transparan, menumpuk di atas gambar hero */
+header.sh.over-hero{position:absolute !important;left:0 !important;right:0 !important;width:100% !important;z-index:2000 !important;background:transparent !important;box-shadow:none !important}
+header.sh.is-fixed{background:#fff !important}
+header.sh .sh-nav a.nav-active{color:#e8281a !important;font-weight:600}
+header.sh .sh-nav a.nav-active::after{transform:scaleX(1)}
+</style>
+<header class="sh">
+  <div class="container sh-top">
+    <a href="index.php" class="sh-logo" aria-label="<?= h($hd_nama_toko) ?> - Beranda">
+      <img src="<?= h($ROOT) ?>assets/img/logo.jpg" alt="" onerror="this.onerror=null;this.src='<?= h($ROOT) ?>uploads/no-image.png'">
+      <div><b>Sport<i>Berkah</i></b><small>Toko Olahraga</small></div>
+    </a>
+
+    <nav class="sh-nav" aria-label="Navigasi utama">
+      <a href="index.php">Beranda</a>
+      <a href="index.php#kategori">Kategori</a>
+      <a href="index.php#produk">Produk</a>
+      <a href="index.php?urut=terlaris#produk">Terlaris</a>
+      <a href="<?= h($CUST) ?>help_center.php">Bantuan</a>
+    </nav>
+
+    <div class="sh-act">
+      <button type="button" class="sh-sq" id="spToggle" aria-label="Cari produk" aria-expanded="false"><i class="fa-solid fa-magnifying-glass"></i></button>
+      <a href="<?= h($hd_cart_url) ?>" class="sh-sq" aria-label="Keranjang">
+        <i class="fa-solid fa-bag-shopping"></i>
+        <?php if ($hd_cart > 0): ?><span class="sh-badge"><?= (int) $hd_cart ?></span><?php endif; ?>
+      </a>
+
+      <?php if ($hd_login): ?>
+        <div class="sh-user" id="shUser">
+          <button type="button" aria-haspopup="true" aria-label="Menu akun" onclick="document.getElementById('shUser').classList.toggle('open')">
+            <img src="<?= h($hd_foto) ?>" alt="">
+            <span class="ellipsis" style="max-width:100px"><?= h($hd_nama) ?></span>
+            <i class="fa-solid fa-chevron-down"></i>
+          </button>
+          <div class="sh-menu">
+            <div class="sh-menu-head"><b><?= h($hd_nama) ?></b><span>Pelanggan <?= h($hd_nama_toko) ?></span></div>
+            <a href="<?= h($CUST) ?>profile.php"><i class="fa-regular fa-user"></i> Profil saya</a>
+            <a href="<?= h($CUST) ?>pesanan.php"><i class="fa-solid fa-box"></i> Pesanan saya</a>
+            <a href="<?= h($CUST) ?>history.php"><i class="fa-solid fa-receipt"></i> Riwayat belanja</a>
+            <a href="<?= h($CUST) ?>help_center.php"><i class="fa-regular fa-comments"></i> Chat admin</a>
+            <a href="<?= h($ROOT) ?>auth/logout.php" class="out"><i class="fa-solid fa-right-from-bracket"></i> Keluar</a>
+          </div>
+        </div>
+        <a href="<?= h($ROOT) ?>auth/logout.php" class="sh-out" title="Keluar" aria-label="Keluar"><i class="fa-solid fa-right-from-bracket"></i><span>Keluar</span></a>
+      <?php else: ?>
+        <a href="<?= h($ROOT) ?>auth/login.php" class="sh-login">Masuk</a>
+        <a href="<?= h($ROOT) ?>auth/register.php" class="sh-reg"><i class="fa-solid fa-bag-shopping"></i> Daftar</a>
+      <?php endif; ?>
+    </div>
+  </div>
+
+  <div class="sh-sp <?= $hd_q !== '' ? 'open' : '' ?>" id="spPanel">
+    <div class="container">
+      <form class="sp-form" action="index.php#produk" method="GET" role="search">
+        <input type="search" name="q" id="spInput" value="<?= h($hd_q) ?>" placeholder="Cari kacamata renang, jersey, sepatu lari..." autocomplete="off" aria-label="Cari produk">
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass"></i> Cari</button>
+      </form>
+    </div>
+  </div>
+</header>
+<script>
+(function(){
+  var t = document.getElementById('spToggle'), p = document.getElementById('spPanel'), i = document.getElementById('spInput');
+  t.addEventListener('click', function(){
+    var o = p.classList.toggle('open');
+    t.setAttribute('aria-expanded', o ? 'true' : 'false');
+    if (o) i.focus();
+  });
+  document.addEventListener('click', function(e){
+    var u = document.getElementById('shUser');
+    if (u && !u.contains(e.target)) u.classList.remove('open');
+  });
+})();
+</script>
+<script>
+(function(){
+  var hd = document.querySelector('header.sh');
+  if (!hd) return;
+  var tb = document.querySelector('.topbar');
+  var ph = document.createElement('div');          // pengganti tinggi header saat jadi fixed
+  ph.style.display = 'none';
+  hd.parentNode.insertBefore(ph, hd);
+
+  var links = Array.prototype.slice.call(hd.querySelectorAll('.sh-nav a'));
+  var map = [];
+  function buildMap(){                               // bagian halaman baru ada setelah header, jadi dicari saat load
+    map = [];
+    links.forEach(function(a){
+      var h = a.getAttribute('href') || '', i = h.indexOf('#');
+      if (i > -1 && h.indexOf('?') === -1) { var el = document.getElementById(h.substring(i + 1)); if (el) map.push({a:a, el:el}); }
+    });
+  }
+  var home = links[0];
+  var hero = null, heroPad = 0;                  // .hero baru ada setelah header, dicari saat halaman dimuat
+  function findHero(){ hero = document.querySelector('.hero'); buildMap(); }
+  function padHero(){                              // hero diperpanjang ke bawah header agar gambar penuh sampai atas
+    if (!hero) return;
+    if (!heroPad) heroPad = parseFloat(getComputedStyle(hero).paddingTop) || 0;
+    hero.style.paddingTop = (heroPad + hd.offsetHeight) + 'px';
+  }
+
+  function onScroll(){
+    var y = window.pageYOffset || document.documentElement.scrollTop;
+    var limit = tb ? tb.offsetHeight : 0;          // header menempel setelah bar atas lewat
+    var fixed = y >= limit;
+    if (hero) {                                    // beranda: header transparan di atas hero, tanpa penampung
+      hd.classList.toggle('over-hero', !fixed);
+      hd.style.top = fixed ? '' : limit + 'px';
+    } else {
+      if (fixed && !hd.classList.contains('is-fixed')) { ph.style.height = hd.offsetHeight + 'px'; ph.style.display = 'block'; }
+      if (!fixed) { ph.style.display = 'none'; }
+    }
+    hd.classList.toggle('is-fixed', fixed);
+    hd.classList.toggle('is-scrolled', y > 40);
+    if (!map.length) return;
+    var cur = home, pos = y + hd.offsetHeight + 60;
+    map.forEach(function(m){ if (m.el.getBoundingClientRect().top + y <= pos) cur = m.a; });
+    links.forEach(function(a){ a.classList.toggle('nav-active', a === cur); });
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', function(){ padHero(); onScroll(); });
+  window.addEventListener('load', function(){ findHero(); padHero(); onScroll(); });
+  document.addEventListener('DOMContentLoaded', function(){ findHero(); padHero(); onScroll(); });
+  onScroll();
+})();
+</script>

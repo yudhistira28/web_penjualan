@@ -1,0 +1,156 @@
+<?php
+require_once __DIR__ . '/../includes/session.php';
+require_once '../config/koneksi.php';
+require_once '_layout.php';
+
+// =======================
+// CSRF TOKEN
+// =======================
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+// =======================
+// REDIRECT ROLE
+// =======================
+if (isset($_SESSION['user_id'])) {
+
+    $role = $_SESSION['role'];
+
+    switch($role){
+
+        case 'admin':
+            header("Location: ../admin/index.php");
+            break;
+
+        case 'user':
+            header("Location: ../user/index.php");
+            break;
+
+        case 'customer':
+            header("Location: " . (session_last_page() ?: "../customer/index.php"));
+            break;
+
+        default:
+            session_destroy();
+            header("Location: login.php");
+    }
+
+    exit();
+}
+
+$error = '';
+
+// =======================
+// LOGIN PROCESS
+// =======================
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+
+    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        die("CSRF tidak valid!");
+    }
+
+    $username = trim($_POST['username']);
+    $password = trim($_POST['password']);
+
+    // kode captcha: sekali pakai, huruf besar/kecil dibedakan
+    $captchaBenar = (string) ($_SESSION['captcha_code'] ?? '');
+    $captchaIsi   = trim((string) ($_POST['captcha'] ?? ''));
+    unset($_SESSION['captcha_code']);
+
+    if (!$username || !$password || $captchaIsi === '') {
+
+        $error = "Semua field wajib diisi!";
+
+    } elseif ($captchaBenar === '' || !hash_equals($captchaBenar, $captchaIsi)) {
+
+        $error = "Kode captcha salah! Silakan coba lagi.";
+
+    } else {
+
+        $stmt = mysqli_prepare($koneksi, "SELECT * FROM users WHERE username=?");
+        mysqli_stmt_bind_param($stmt, "s", $username);
+        mysqli_stmt_execute($stmt);
+
+        $result = mysqli_stmt_get_result($stmt);
+
+        if ($user = mysqli_fetch_assoc($result)) {
+
+            if (password_verify($password, $user['password'])) {
+
+                session_mark_login();   // mulai hitungan 24 jam + ganti ID sesi
+                $_SESSION['user_id'] = $user['id'];
+                $_SESSION['username'] = $user['username'];
+                $_SESSION['name'] = $user['name'] ?? $user['username'];
+                $_SESSION['role'] = $user['role'];
+
+                switch($user['role']) {
+
+                    case 'admin':
+                        header("Location: ../admin/index.php");
+                        break;
+
+                    case 'user':
+                        header("Location: ../user/index.php");
+                        break;
+
+                    case 'customer':
+                        header("Location: ../customer/index.php");
+                        break;
+
+                    default:
+                        $error = "Role tidak dikenali!";
+                }
+
+                exit();
+
+            } else {
+
+                $error = "Password salah!";
+
+            }
+
+        } else {
+
+            $error = "Username tidak ditemukan!";
+
+        }
+    }
+}
+
+?>
+<?php
+$sukses = $_SESSION['pesan_sukses'] ?? '';
+unset($_SESSION['pesan_sukses']);
+auth_open('Login', 'Masuk ke akun Anda', 'Silakan login untuk melanjutkan belanja.');
+?>
+    <?php if ($sukses): ?><div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <?= h($sukses) ?></div><?php endif; ?>
+    <?php if ($error): ?><div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <?= h($error) ?></div><?php endif; ?>
+
+    <form method="POST">
+      <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>">
+      <label class="field"><span>Username</span><input class="input" type="text" name="username" placeholder="Masukkan username" required autofocus></label>
+      <label class="field"><span>Password</span>
+        <div class="pw"><input class="input" type="password" name="password" placeholder="Masukkan password" required><button type="button" aria-label="Tampilkan password"><i class="fa-regular fa-eye"></i></button></div>
+      </label>
+      <div class="field">
+        <span>Kode captcha <small style="font-weight:400;color:#7b726c">(huruf besar/kecil berbeda)</small></span>
+        <div style="display:flex;align-items:center;gap:14px;margin:6px 0 10px">
+          <img id="capImg" src="captcha.php?t=<?= time() ?>" alt="Kode captcha" width="190" height="58" style="border-radius:8px;max-width:100%;height:auto;display:block">
+          <a href="#" id="capGanti" style="color:#e2231a;font-size:13px;text-decoration:underline">Ganti</a>
+        </div>
+        <input class="input" type="text" name="captcha" maxlength="6" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ketik 6 karakter di atas" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:6px">Masuk</button>
+    </form>
+
+    <div class="au-or">atau</div>
+    <p class="au-foot">Belum punya akun? <a href="register.php">Daftar sekarang</a></p>
+<script>
+document.getElementById('capGanti').addEventListener('click', function(e){
+  e.preventDefault();
+  document.getElementById('capImg').src = 'captcha.php?t=' + Date.now();
+  var i = document.querySelector('input[name="captcha"]'); if (i) { i.value = ''; i.focus(); }
+});
+</script>
+<?php auth_close(); ?>
