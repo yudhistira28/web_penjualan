@@ -1,0 +1,9 @@
+config/koneksi.php
+sessions/sess_*
+uploads/profile/
+uploads/bukti/
+uploads/bukti_kirim/
+uploads/retur/
+uploads/ulasan/
+desktop.ini
+*.bak
